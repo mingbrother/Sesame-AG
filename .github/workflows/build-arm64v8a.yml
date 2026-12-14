@@ -14,14 +14,14 @@ env:
 
 jobs:
   build:
-    name: Build release APKs (Sesame-AG 4430-0.2.8)
+    name: Build release APKs (Sesame-AG 4447-0.2.9)
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout source (tag 4430-0.2.8)
+      - name: Checkout source (tag 4447-0.2.9)
         uses: actions/checkout@v4
         with:
           fetch-depth: 0
-          ref: 4430-0.2.8
+          ref: 4447-0.2.9
 
       - name: Set up JDK 17
         uses: actions/setup-java@v4
@@ -73,7 +73,7 @@ jobs:
       - name: Upload APKs artifact
         uses: actions/upload-artifact@v4
         with:
-          name: Sesame-AG-4430-0.2.8-apks
+          name: Sesame-AG-4447-0.2.9-apks
           path: app/build/outputs/apk/release/*.apk
           if-no-files-found: error
           retention-days: 14
