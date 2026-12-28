@@ -1,0 +1,119 @@
+name: Build APK (4473-0.3.0)
+
+run-name: Build APK 4473-0.3.0
+
+on:
+  push:
+    branches:
+      - ci/build-4473-0.3.0
+    paths:
+      - .github/workflows/build-4473-0.3.0.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  CI: "true"
+  SOURCE_TAG: "4473-0.3.0"
+  SOURCE_COMMIT: "2cc5e72cd8a6eb5192d412ce8227fb0750560818"
+
+concurrency:
+  group: sesame-4473-0.3.0
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: Assemble 4473-0.3.0 APKs
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - name: Checkout source (tag 4473-0.3.0)
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          ref: 4473-0.3.0
+
+      - name: Verify checked out source matches tag target
+        shell: bash
+        run: |
+          set -euo pipefail
+          echo "HEAD=$(git rev-parse HEAD)"
+          echo "TAG_COMMIT=$(git rev-parse refs/tags/${SOURCE_TAG}^{commit})"
+          git describe --tags --exact-match
+          test "$(git rev-parse HEAD)" = "${SOURCE_COMMIT}"
+          test "$(git rev-parse refs/tags/${SOURCE_TAG}^{commit})" = "${SOURCE_COMMIT}"
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: gradle
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+        with:
+          packages: ""
+
+      - name: Install Android SDK packages
+        shell: bash
+        run: |
+          set -euo pipefail
+          sdkmanager --install "platform-tools" "build-tools;37.0.0" "platforms;android-37.0"
+          set +o pipefail
+          yes | sdkmanager --licenses >/dev/null || true
+          set -o pipefail
+
+      - name: Grant execute permission for gradlew
+        run: chmod +x gradlew
+
+      - name: Print toolchain versions
+        shell: bash
+        run: |
+          java -version
+          sdkmanager --version
+          ./gradlew --version
+
+      - name: Build release APKs
+        shell: bash
+        run: |
+          set -euo pipefail
+          ./gradlew --no-daemon --stacktrace assembleRelease
+
+      - name: Collect APKs and checksums
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p dist
+          shopt -s nullglob
+          apks=(app/build/outputs/apk/release/*.apk)
+          if [ ${#apks[@]} -eq 0 ]; then
+            echo "No APKs were produced" >&2
+            exit 1
+          fi
+          for apk in "${apks[@]}"; do
+            base="$(basename "$apk" .apk)"
+            abi="${base#app-}"
+            abi="${abi%-release}"
+            cp "$apk" "dist/Sesame-AG-4473-0.3.0-${abi}.apk"
+          done
+          (cd dist && sha256sum ./*.apk > SHA256SUMS.txt)
+          {
+            echo "source_repository=https://github.com/Sesame-AG/Sesame-AG"
+            echo "source_branch=dev"
+            echo "source_tag=$SOURCE_TAG"
+            echo "source_commit=$SOURCE_COMMIT"
+            echo "workflow_run_id=$GITHUB_RUN_ID"
+            echo "workflow_run_url=https://github.com/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+          } > dist/BUILD-INFO.txt
+          ls -l dist
+          cat dist/SHA256SUMS.txt
+
+      - name: Upload APKs artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Sesame-AG-4473-0.3.0-apks
+          path: dist/*
+          if-no-files-found: error
+          retention-days: 90
